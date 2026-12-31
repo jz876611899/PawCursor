@@ -16,7 +16,7 @@ internal static class CompanionTalk
 {
     internal const int MinInterval=15, MaxInterval=1800, DefaultInterval=60;
     internal const int MinHold=3, MaxHold=15, DefaultHold=5;
-    internal const int TimeoutMs=15000;
+    internal const int TimeoutMs=60000;
     internal const string ProbeText="你好";
     internal const string QuotaText="您当前额度不足，已为您自动关闭本功能";
 
