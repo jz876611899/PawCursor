@@ -32,6 +32,7 @@ namespace Pocket
                 if(args.Length==0 || args[0]=="host")
                 {
                     FusionChecks.Verify();
+                    CompanionTalk.Verify();
                     DesktopCat.Exercise();
                     using(var window=new StudioWindow())window.Exercise();
                     using(var window=new StudioWindow())window.TestSounds();

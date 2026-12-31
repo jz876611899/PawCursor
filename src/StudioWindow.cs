@@ -45,6 +45,9 @@ sealed partial class StudioWindow : Form
         public int PetTransparency;
         public string CustomCursorPath;
         public float Dpi;
+        public bool TalkOn, TalkReady, TalkScene, TalkQuota, TalkBusy;
+        public int TalkInterval=60, TalkHold=5;
+        public string TalkUrl="", TalkModel="", TalkNote="";
     }
 
     public event Action<Partner> Chosen;
@@ -65,6 +68,9 @@ sealed partial class StudioWindow : Form
     public event Action PauseToggled;
     public event Action QuitRequested;
     public event Action<string,int> ComfortChanged;
+    public event Action TalkToggled, TalkSceneToggled;
+    public event Action<int> TalkIntervalPicked, TalkHoldPicked;
+    public event Action<string,string,string> TalkSaveRequested;
     public event Action TryChanged;
     public bool Trying {get;private set;}
 
@@ -188,6 +194,7 @@ sealed partial class StudioWindow : Form
 #if PAW_ANIMALS
         galleryIdle.Tick+=TrimGallery;
 #endif
+        InitTalkEditors();
     }
 
     static bool DetectDarkTheme()
@@ -289,6 +296,7 @@ sealed partial class StudioWindow : Form
 #if PAW_CARD_LAB
             DropHome();
 #endif
+            HideTalkEditors();
             RetireStudio(false);
         }
 #if PAW_ANIMALS
@@ -394,6 +402,7 @@ sealed partial class StudioWindow : Form
         if(Trying)EndTry();
         pinAt=0;
         stageTimer.Stop();
+        HideTalkEditors();
         if (Visible) Hide();
     }
 
@@ -628,6 +637,11 @@ sealed partial class StudioWindow : Form
     {
 #if PAW_CARD_LAB
         if(homeShowing)return base.ProcessCmdKey(ref message,key);
+        if(TalkTyping())
+        {
+            if(key==Keys.Escape){Focus();return true;}
+            return base.ProcessCmdKey(ref message,key);
+        }
         if(IsPreferences&&key==Keys.Escape&&!Trying&&!places){PreferenceBack();return true;}
 #endif
         if(Trying)
@@ -665,6 +679,10 @@ sealed partial class StudioWindow : Form
         }
         if(CanFocusZone(focus) && zones[focus].Tag=="petFade" && (key==Keys.Left || key==Keys.Right))
         {SetPetFade(current.PetTransparency+(key==Keys.Right?1:-1));return true;}
+        if(CanFocusZone(focus) && zones[focus].Tag=="talkFade" && (key==Keys.Left || key==Keys.Right))
+        {SetTalkFade(current.TalkInterval+(key==Keys.Right?1:-1));return true;}
+        if(CanFocusZone(focus) && zones[focus].Tag=="talkHold" && (key==Keys.Left || key==Keys.Right))
+        {SetTalkHold(current.TalkHold+(key==Keys.Right?1:-1));return true;}
         if(CanFocusZone(focus) && (key==Keys.Left || key==Keys.Up || key==Keys.Down || key==Keys.Right))
         {FocusNext(key==Keys.Left||key==Keys.Up?-1:1); return true;}
         if(places)return base.ProcessCmdKey(ref message,key);
@@ -727,10 +745,20 @@ sealed partial class StudioWindow : Form
             SetPetFadeFromMouse(e.Location);
             return;
         }
+        if(pressedTag=="talkFade" && Capture)
+        {
+            SetTalkFadeFromMouse(e.Location);
+            return;
+        }
+        if(pressedTag=="talkHold" && Capture)
+        {
+            SetTalkHoldFromMouse(e.Location);
+            return;
+        }
         if(hoverTag!=tag || hoverIndex!=index)
         {
             hoverTag=tag;hoverIndex=index;
-            Cursor=tag=="petFade"?Cursors.SizeWE:tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
+            Cursor=tag=="petFade"||tag=="talkFade"||tag=="talkHold"?Cursors.SizeWE:tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
             Invalidate();
         }
     }
@@ -785,6 +813,18 @@ sealed partial class StudioWindow : Form
             SetPetFadeFromMouse(e.Location);
             return;
         }
+        if(pressedTag=="talkFade" && e.Button==MouseButtons.Left)
+        {
+            Capture=true;
+            SetTalkFadeFromMouse(e.Location);
+            return;
+        }
+        if(pressedTag=="talkHold" && e.Button==MouseButtons.Left)
+        {
+            Capture=true;
+            SetTalkHoldFromMouse(e.Location);
+            return;
+        }
         if(pressedTag=="" && e.Button==MouseButtons.Left && e.Y/dpi<=TitleH)
         {
             ReleaseCapture();
@@ -797,6 +837,20 @@ sealed partial class StudioWindow : Form
         if(pressedTag=="petFade")
         {
             if(e.Button==MouseButtons.Left)SetPetFadeFromMouse(e.Location);
+            pressedTag="";
+            if(Capture)Capture=false;
+            return;
+        }
+        if(pressedTag=="talkFade")
+        {
+            if(e.Button==MouseButtons.Left)SetTalkFadeFromMouse(e.Location);
+            pressedTag="";
+            if(Capture)Capture=false;
+            return;
+        }
+        if(pressedTag=="talkHold")
+        {
+            if(e.Button==MouseButtons.Left)SetTalkHoldFromMouse(e.Location);
             pressedTag="";
             if(Capture)Capture=false;
             return;
@@ -971,4 +1025,114 @@ sealed partial class StudioWindow : Form
         }
         return bmp;
     }
+
+    TextBox talkUrlBox, talkKeyBox, talkModelBox;
+    RectangleF talkFadeTrack, talkHoldTrack;
+    void InitTalkEditors()
+    {
+        talkUrlBox=MakeTalkBox(200);
+        talkKeyBox=MakeTalkBox(200);
+        talkKeyBox.UseSystemPasswordChar=true;
+        talkModelBox=MakeTalkBox(80);
+    }
+    TextBox MakeTalkBox(int max)
+    {
+        var box=new TextBox{
+            Visible=false, MaxLength=max, BorderStyle=BorderStyle.None,
+            BackColor=Color.FromArgb(255,253,249)
+        };
+        Controls.Add(box);
+        return box;
+    }
+    bool TalkTyping()
+    {
+        return talkUrlBox!=null && (talkUrlBox.Focused || talkKeyBox.Focused || talkModelBox.Focused);
+    }
+    internal void HideTalkEditors()
+    {
+        if(talkUrlBox==null)return;
+        talkUrlBox.Visible=talkKeyBox.Visible=talkModelBox.Visible=false;
+    }
+    internal void PlaceTalkEditors(RectangleF url, RectangleF key, RectangleF model)
+    {
+        PlaceTalkBox(talkUrlBox, url);
+        PlaceTalkBox(talkKeyBox, key);
+        PlaceTalkBox(talkModelBox, model);
+        if(talkUrlBox.Text.Length==0 && !String.IsNullOrEmpty(current.TalkUrl) && !talkUrlBox.Focused)
+            talkUrlBox.Text=current.TalkUrl;
+        if(talkModelBox.Text.Length==0 && !String.IsNullOrEmpty(current.TalkModel) && !talkModelBox.Focused)
+            talkModelBox.Text=current.TalkModel;
+    }
+    void PlaceTalkBox(TextBox box, RectangleF logical)
+    {
+        int size=Math.Max(10,(int)Math.Round(13*dpi));
+        box.Font=TypeFace(size,false);
+        box.Bounds=new Rectangle((int)Math.Round(logical.X*dpi),(int)Math.Round(logical.Y*dpi),
+            (int)Math.Round(logical.Width*dpi),(int)Math.Round(logical.Height*dpi));
+        box.Visible=true;
+        box.BringToFront();
+    }
+    void SetTalkFade(int value)
+    {
+        value=CompanionTalk.ClampInterval(value);
+        if(current.TalkInterval==value)return;
+        current.TalkInterval=value;
+        if(TalkIntervalPicked!=null)TalkIntervalPicked(value);
+        Invalidate();
+    }
+    void SetTalkFadeFromMouse(Point client)
+    {
+        if(talkFadeTrack.Width<=0)return;
+        float t=(client.X/dpi-talkFadeTrack.Left)/talkFadeTrack.Width;
+        if(t<0)t=0;else if(t>1)t=1;
+        SetTalkFade(CompanionTalk.MinInterval+(int)Math.Round(t*(CompanionTalk.MaxInterval-CompanionTalk.MinInterval)));
+    }
+    internal void DrawTalkFade(Graphics g, float y)
+    {
+        int value=CompanionTalk.ClampInterval(current.TalkInterval<=0?CompanionTalk.DefaultInterval:current.TalkInterval);
+        Write(g,T("调用频率","Interval"),R(PxSafe(),y,PwSafe()-70,28),14,ink,true,true);
+        Write(g,value+" s",R(PxSafe()+PwSafe()-70,y,70,28),14,accentInk,true,true);
+        talkFadeTrack=R(PxSafe(),y+32,PwSafe(),8);
+        FillRound(g,talkFadeTrack,4,C(0xe6ddd3),Color.Transparent,0);
+        float fill=talkFadeTrack.Width*(value-CompanionTalk.MinInterval)/(float)(CompanionTalk.MaxInterval-CompanionTalk.MinInterval);
+        if(fill>0)FillRound(g,R(talkFadeTrack.X,talkFadeTrack.Y,Math.Max(8,fill),talkFadeTrack.Height),4,accent,Color.Transparent,0);
+        float thumb=talkFadeTrack.X+fill;
+        Dot(g,thumb,talkFadeTrack.Y+4,IsHover("talkFade",0)||pressedTag=="talkFade"?9:8,Color.White);
+        Dot(g,thumb,talkFadeTrack.Y+4,IsHover("talkFade",0)||pressedTag=="talkFade"?7:6,accent);
+        AddZone(R(PxSafe()-8,y+22,PwSafe()+16,28),"talkFade",0,T("调用频率","Interval")+" "+value+" s");
+    }
+    void SetTalkHold(int value)
+    {
+        value=CompanionTalk.ClampHold(value);
+        if(current.TalkHold==value)return;
+        current.TalkHold=value;
+        if(TalkHoldPicked!=null)TalkHoldPicked(value);
+        Invalidate();
+    }
+    void SetTalkHoldFromMouse(Point client)
+    {
+        if(talkHoldTrack.Width<=0)return;
+        float t=(client.X/dpi-talkHoldTrack.Left)/talkHoldTrack.Width;
+        if(t<0)t=0;else if(t>1)t=1;
+        SetTalkHold(CompanionTalk.MinHold+(int)Math.Round(t*(CompanionTalk.MaxHold-CompanionTalk.MinHold)));
+    }
+    internal void DrawTalkHold(Graphics g, float y)
+    {
+        int value=CompanionTalk.ClampHold(current.TalkHold<=0?CompanionTalk.DefaultHold:current.TalkHold);
+        Write(g,T("气泡停留","Bubble time"),R(PxSafe(),y,PwSafe()-70,28),14,ink,true,true);
+        Write(g,value+" s",R(PxSafe()+PwSafe()-70,y,70,28),14,accentInk,true,true);
+        talkHoldTrack=R(PxSafe(),y+32,PwSafe(),8);
+        FillRound(g,talkHoldTrack,4,C(0xe6ddd3),Color.Transparent,0);
+        float fill=talkHoldTrack.Width*(value-CompanionTalk.MinHold)/(float)(CompanionTalk.MaxHold-CompanionTalk.MinHold);
+        if(fill>0)FillRound(g,R(talkHoldTrack.X,talkHoldTrack.Y,Math.Max(8,fill),talkHoldTrack.Height),4,accent,Color.Transparent,0);
+        float thumb=talkHoldTrack.X+fill;
+        Dot(g,thumb,talkHoldTrack.Y+4,IsHover("talkHold",0)||pressedTag=="talkHold"?9:8,Color.White);
+        Dot(g,thumb,talkHoldTrack.Y+4,IsHover("talkHold",0)||pressedTag=="talkHold"?7:6,accent);
+        AddZone(R(PxSafe()-8,y+22,PwSafe()+16,28),"talkHold",0,T("气泡停留","Bubble time")+" "+value+" s");
+    }
+    float PxSafe(){return 428;}
+    float PwSafe(){return 504;}
+    internal string TalkUrlText {get{return talkUrlBox==null?"":talkUrlBox.Text;}}
+    internal string TalkKeyText {get{return talkKeyBox==null?"":talkKeyBox.Text;}}
+    internal string TalkModelText {get{return talkModelBox==null?"":talkModelBox.Text;}}
 }

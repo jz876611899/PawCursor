@@ -428,6 +428,7 @@ partial class DesktopCat
         }
         else if(Visible)Hide();
         overlay.PlaceScene(companions.Actors,alpha,guide);
+        if(talkLine.Length>0) talkBubble.ShowLine(talkLine, TalkHead(talkSpeaker), dpi, alpha);
         if(input.time>raise)
         {
             if(role.Duo)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x13);

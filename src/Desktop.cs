@@ -87,6 +87,7 @@ partial class DesktopCat : Form
 #if PAW_CARD_LAB
         if(m.Msg==0x2b1||m.Msg==0x218)PackWindowMessage(m.Msg,m.WParam.ToInt32());
 #endif
+        if(m.Msg==0x2b1)TalkWindowMessage(m.WParam.ToInt32());
         if(m.Msg==0x007e || m.Msg==0x001a || m.Msg==0x02e0)displayChanged=true;
         if (m.Msg == 0xff)
             ReadWheel(m.LParam);
@@ -250,7 +251,11 @@ partial class DesktopCat : Form
             ToyReaction = toyReaction,
             CustomCursorPath = customCursorPath,
             Paused = paused,
-            Dpi = monitorDpi
+            Dpi = monitorDpi,
+            TalkOn = talk.Enabled, TalkReady = talk.Ready, TalkScene = talk.Scene,
+            TalkQuota = talk.QuotaClosed && talk.EverOn && !talk.Enabled,
+            TalkBusy = talkBusy, TalkInterval = talk.Interval, TalkHold = talk.Hold,
+            TalkUrl = talk.Url, TalkModel = talk.Model, TalkNote = talkNote
         };
     }
     void ApplyCaptureAffinity()
@@ -574,11 +579,17 @@ partial class DesktopCat : Form
             SyncStudio();
         };
         studio.PauseToggled += TogglePause;
+        studio.TalkToggled += ToggleTalk;
+        studio.TalkSceneToggled += ToggleTalkScene;
+        studio.TalkIntervalPicked += SetTalkInterval;
+        studio.TalkHoldPicked += SetTalkHold;
+        studio.TalkSaveRequested += ProbeTalk;
         studio.QuitRequested += delegate
         {
             Close();
         };
         LoadOptions();
+        LoadTalk();
         tray.Visible = !test;
         timer.Interval = 10;
         timer.Tick += Tick;
@@ -594,6 +605,8 @@ partial class DesktopCat : Form
 #endif
             CursorToys.Restore();
             laserOverlay.HideOverlay();
+            EndTalk();
+            talkBubble.Dispose();
             EndRenderer();
         };
     }
@@ -612,6 +625,7 @@ partial class DesktopCat : Form
             }
             timer.Start();
             started = true;
+            StartTalk();
 #if PAW_CARD_LAB
             StartCompanionPacks();
 #endif
@@ -682,6 +696,8 @@ partial class DesktopCat : Form
             studio.Dispose();
             overlay.Dispose();
             laserOverlay.Dispose();
+            EndTalk();
+            talkBubble.Dispose();
             if(smallIcon!=null)smallIcon.Dispose();
             icon.Dispose();
             Pocket.Art.Release();
@@ -860,6 +876,7 @@ partial class DesktopCat : Form
 #if PAW_CARD_LAB
             TickPacks();
 #endif
+            TickTalk();
             if (legacy || paused || PanelOpen || menuOpen || shuttingDown) return;
             if (SuspendForFullscreen())return;
         }
@@ -954,6 +971,7 @@ partial class DesktopCat : Form
                     effects.SetVolume(level);
                 MotionChecks.Verify();
                 FusionChecks.Verify();
+                CompanionTalk.Verify();
                 Locale.VerifyAll(Cat.CoatCount, 12);
                 for (int toyId = 0; toyId < CursorToys.Custom; toyId++)
                 {

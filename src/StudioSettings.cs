@@ -56,7 +56,7 @@ internal sealed partial class CardRoom
 sealed partial class StudioWindow
 {
     // Retain the existing setting IDs for the Windows shell integration.
-    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7;
+    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7,PrefTalk=8;
     static readonly int[] PrefIndex={PrefMode,PrefGuard,PrefPointer,PrefSound,PrefKeys,WindowsPage,PrefMoves};
     bool previewOnPlinth,fromMode;
     double prefPat=-5;
@@ -64,9 +64,11 @@ sealed partial class StudioWindow
     bool ToolsPage {get{return settingsTab==PrefMoves||settingsTab==PrefLook;}}
     void PreferencePage(int id)
     {
-        if(id<PrefHome||id>PrefLook)return;
+        if(id<PrefHome||id>PrefTalk)return;
         if(settingsTab==PrefMoves&&id!=PrefMoves){currentActionLabel=queuedPreviewDemo="";activeExpression=10;}
-        if(id!=PrefGuard||settingsTab!=PrefGuard)fromMode=id==PrefGuard&&settingsTab==PrefMode;
+        if(id!=PrefGuard||settingsTab!=PrefGuard)
+            fromMode=(id==PrefGuard||id==PrefTalk)&&settingsTab==PrefMode;
+        if(id!=PrefTalk)HideTalkEditors();
         settingsTab=id;
         activeTab=id==PrefLook?0:id==PrefMoves?2:id==PrefPointer?1:3;
         pinAt=0;places=inside=false;focus=-1;
@@ -96,6 +98,14 @@ sealed partial class StudioWindow
         if(key=="prefTool"){PreferencePage(id==0?PrefMoves:PrefLook);return true;}
         if(key=="prefBack"){PreferenceBack();return true;}
         if(key=="guardPage"){PreferencePage(PrefGuard);return true;}
+        if(key=="talkPage"){fromMode=true;PreferencePage(PrefTalk);return true;}
+        if(key=="talkOn"){if(TalkToggled!=null)TalkToggled();return true;}
+        if(key=="talkScene"){if(TalkSceneToggled!=null)TalkSceneToggled();return true;}
+        if(key=="talkSave"){
+            if(!current.TalkBusy && TalkSaveRequested!=null)
+                TalkSaveRequested(TalkUrlText,TalkKeyText,TalkModelText);
+            return true;
+        }
         if(key=="audio"){PreferencePage(PrefSound);return true;}
         if(key=="packPrompt"){
             promptSaveError=!Lounge.SwitchPackNotices();
@@ -235,6 +245,7 @@ sealed partial class StudioWindow
             case PrefKeys:return T("快捷键","Shortcuts");
             case WindowsPage:return T("启动与系统","Startup & system");
             case PrefMoves:case PrefLook:return T("动作与造型","Actions & styles");
+            case PrefTalk:return T("伙伴说话","Companion speech");
             default:return words.Settings;
         }
     }
@@ -350,6 +361,7 @@ sealed partial class StudioWindow
                 case WindowsPage:SystemPane(g);break;
                 case PrefMoves:Actions(g);break;
                 case PrefLook:CompanionGallery(g);break;
+                case PrefTalk:TalkPane(g);break;
             }
         }
         if(recording)PaintFocus(g);
@@ -417,7 +429,35 @@ sealed partial class StudioWindow
         Write(g,T("桌面大小","Desktop size"),R(Px,524,113,40),14,ink,true,true);
         Bar(g,R(Px+117,523,236,41),Loc.Sizes,item.Size,"size",13);
         PrefPill(g,R(Px+374,523,130,41),words.TrySize,"try",0,false);
-        SettingNote(g,578,T("陪伴方式和大小需应用到桌面，其他设置即时生效。","Apply size and mode to the desktop. Other settings take effect immediately."));
+        SettingNote(g,566,T("陪伴方式和大小需应用到桌面。","Apply size and mode to the desktop."));
+        OptionLink(g,588,T("伙伴说话","Companion speech"),"talkPage",0);
+    }
+    void TalkPane(Graphics g)
+    {
+        SettingRow(g,151,T("开启伙伴说话","Let companions speak"),"talkOn",current.TalkOn);
+        if(!current.TalkOn)
+        {
+            HideTalkEditors();
+            if(current.TalkQuota)
+                SettingNote(g,208,CompanionTalk.QuotaText,true);
+            return;
+        }
+        Write(g,T("Base URL","Base URL"),R(Px,204,Pw,22),13,ink,true,true);
+        Write(g,T("API Key","API Key"),R(Px,268,Pw,22),13,ink,true,true);
+        Write(g,T("模型名","Model"),R(Px,332,Pw,22),13,ink,true,true);
+        FillRound(g,R(Px,226,Pw,32),8,soft,line,1);
+        FillRound(g,R(Px,290,Pw,32),8,soft,line,1);
+        FillRound(g,R(Px,354,Pw,32),8,soft,line,1);
+        PlaceTalkEditors(R(Px+8,230,Pw-16,24),R(Px+8,294,Pw-16,24),R(Px+8,358,Pw-16,24));
+        DrawTalkFade(g,396);
+        DrawTalkHold(g,448);
+        SettingRow(g,500,T("实验功能：读取前台窗口标题","Experimental: read the foreground window title"),"talkScene",current.TalkScene,
+            T("开启后会把窗口标题发给你填写的接口，标题里可能含文件名或网页名。","Window titles go to your API and may include file or page names."));
+        PrefPill(g,R(Px,562,160,40),current.TalkBusy?T("正在检测…","Checking…"):T("保存并检测","Save and check"),"talkSave",0,true);
+        if(!String.IsNullOrEmpty(current.TalkNote))
+            SettingNote(g,604,current.TalkNote,current.TalkNote.IndexOf("失败",StringComparison.Ordinal)>=0 || current.TalkNote.IndexOf("failed",StringComparison.OrdinalIgnoreCase)>=0);
+        else if(!current.TalkReady)
+            SettingNote(g,604,T("保存成功前不会开始说话。","Speech stays off until the API check succeeds."));
     }
     void OptionLink(Graphics g,float y,string title,string command,int id)
     {
