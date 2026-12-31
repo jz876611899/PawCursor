@@ -429,22 +429,48 @@ sealed partial class StudioWindow
         AddZone(r,command,id,title);
     }
     bool promptSaveError;
+    void PetFadeRow(Graphics g,float y)
+    {
+        int value=Math.Max(0,Math.Min(90,current.PetTransparency));
+        Write(g,words.PetFade,R(Px,y,Pw-70,28),14,ink,true,true);
+        Write(g,value+"%",R(Px+Pw-70,y,70,28),14,accentInk,true,true);
+        petFadeTrack=R(Px,y+32,Pw,8);
+        FillRound(g,petFadeTrack,4,C(0xe6ddd3),Color.Transparent,0);
+        float fill=petFadeTrack.Width*value/90f;
+        if(fill>0)FillRound(g,R(petFadeTrack.X,petFadeTrack.Y,Math.Max(8,fill),petFadeTrack.Height),4,accent,Color.Transparent,0);
+        float thumb=petFadeTrack.X+fill;
+        Dot(g,thumb,petFadeTrack.Y+4,IsHover("petFade",0)||pressedTag=="petFade"?9:8,Color.White);
+        Dot(g,thumb,petFadeTrack.Y+4,IsHover("petFade",0)||pressedTag=="petFade"?7:6,accent);
+        var hit=R(Px-8,y+22,Pw+16,28);
+        AddZone(hit,"petFade",0,words.PetFade+" "+value+"%");
+    }
     void GuardPane(Graphics g)
     {
         int flags=current.PointerPolicy;
         SettingRow(g,151,words.Fullscreen,"fullscreen",current.Fullscreen);
         if(Lounge.DailyMode)SettingRow(g,198,promptSaveError?T("暂时无法保存，请重试","Save failed, try again"):T("在桌面提示新卡包","Show new packs on the desktop"),"packPrompt",Lounge.PackNotices);
-        SettingRow(g,Lounge.DailyMode?245:204,words.Privacy,"captureHide",current.HideFromCapture);
+        float captureY=Lounge.DailyMode?245:204;
+        SettingRow(g,captureY,words.Privacy,"captureHide",current.HideFromCapture);
         bool error=current.HideFromCapture&&!current.PrivacyReady;
-        if(error)SettingNote(g,Lounge.DailyMode?288:249,words.HideError,true);
-        Divider(g,Px,Lounge.DailyMode?319:281,Px+Pw);
-        Write(g,T("仅在经典跟随时生效","Classic mode only"),R(Px,Lounge.DailyMode?322:294,Pw,27),12.5f,accentInk,true,true);
-        SettingRow(g,Lounge.DailyMode?347:329,words.ClearTip,"keepClear",current.KeepClear);
-        SettingRow(g,Lounge.DailyMode?394:376,words.DragGuard,"dragGuard",(flags&1)==0);
-        SettingRow(g,Lounge.DailyMode?441:423,words.MarkTip,"markClick",(flags&8)==0);
-        SettingTitle(g,Lounge.DailyMode?494:489,words.TextRegion);
-        Bar(g,R(Px,532,Pw,41),words.TextChoices,(flags&6)/2,"overText",13);
-        SettingNote(g,583,words.TextHint);
+        float y=captureY+47;
+        if(error){SettingNote(g,y-4,words.HideError,true);y+=26;}
+        PetFadeRow(g,y);
+        y+=52;
+        Divider(g,Px,y,Px+Pw);
+        y+=8;
+        Write(g,T("仅在经典跟随时生效","Classic mode only"),R(Px,y,Pw,24),12.5f,accentInk,true,true);
+        y+=26;
+        SettingRow(g,y,words.ClearTip,"keepClear",current.KeepClear);
+        y+=47;
+        SettingRow(g,y,words.DragGuard,"dragGuard",(flags&1)==0);
+        y+=47;
+        SettingRow(g,y,words.MarkTip,"markClick",(flags&8)==0);
+        y+=46;
+        SettingTitle(g,y,words.TextRegion);
+        y+=30;
+        Bar(g,R(Px,y,Pw,41),words.TextChoices,(flags&6)/2,"overText",13);
+        y+=44;
+        SettingNote(g,y,words.TextHint);
     }
     void ShortcutsPane(Graphics g)
     {

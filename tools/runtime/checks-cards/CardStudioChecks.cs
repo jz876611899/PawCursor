@@ -744,9 +744,18 @@ partial class DesktopCat
     {
         PrepareHomePage();
         VerifyWindow(studio.Lounge!=null,"restored Studio");
+        VerifyWindow(petTransparency==0&&BuildStudioState(1).PetTransparency==0,"default companion transparency");
         studio.OpenHiddenForTest(BuildStudioState(1),1);
         studio.Lounge.SavedPreferencesCheck(dest);
         studio.HidePanel();
+        VerifyWindow(FadePet(255)==255,"default companion stays opaque");
+        string folder=Path.GetDirectoryName(config);
+        File.WriteAllText(config,"0,1,35,1,0,1,0,1,1,1,0,0,0,1,2,0,0,1,4,1,45");
+        using(var again=new DesktopCat(folder))
+            VerifyWindow(again.petTransparency==45&&again.FadePet(255)==(byte)Math.Round(255*0.55)&&again.BuildStudioState(1).PetTransparency==45,"saved companion transparency");
+        File.WriteAllText(config,"0,1,35,1,0,1,0,1,1,1,0,0,0,1,2,0,0,1,4,1,99");
+        using(var bad=new DesktopCat(folder))
+            VerifyWindow(bad.petTransparency==0,"out-of-range transparency ignored");
     }
     internal void TestEmbeddedStudio(string dest){
         var folder=Path.GetDirectoryName(config);
@@ -898,7 +907,7 @@ sealed partial class StudioWindow
         PreferenceFrame(path,"19-settings");
         CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==7,"settings entry count");
         PrefCheckPage(path,PrefMode,"20-follow","prefMode size try");
-        PrefCheckPage(path,PrefGuard,"21-guard","fullscreen captureHide keepClear dragGuard markClick overText");
+        PrefCheckPage(path,PrefGuard,"21-guard","fullscreen captureHide petFade keepClear dragGuard markClick overText");
         PrefCheckPage(path,PrefPointer,"22-pointer","cursor cursorImport laserTrail toyReaction yarn");
         PrefCheckPage(path,PrefSound,"23-audio","mute vol listen bodyOutline reduce lang");
         PrefCheckPage(path,PrefKeys,"24-keys","studioKey middleKey pauseKey");

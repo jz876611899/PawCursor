@@ -175,6 +175,7 @@ sealed partial class StudioWindow
                 switch(zone.Tag)
                 {
                     case "tab": case "family": case "preferences":case "prefTool":return AccessibleRole.PageTab;
+                    case "petFade":return AccessibleRole.Slider;
                     case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
                     case "keepClear":case "dragGuard":case "markClick":case "findSpace":
                     case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
